@@ -2,13 +2,16 @@ name: Kiểm thử và phát hành
 on:
   push:
     branches: [main]
-    tags: ['v*']
 permissions:
   contents: read
+concurrency: phat-hanh
+defaults:
+  run:
+    shell: bash
 jobs:
   may-chu:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -18,9 +21,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - run: npm ci && npm test
+      - run: npm ci && bash ../chay-thu.sh npm test
         working-directory: may-chu
-      - run: go vet ./... && go test -count=1 ./... # có cả bài chạy qua máy giả lập Cloudflare
+      - run: go vet ./... && bash ../chay-thu.sh go test -count=1 ./... # có cả bài chạy qua máy giả lập Cloudflare
         working-directory: may-khach
   may-khach:
     strategy:
@@ -28,23 +31,22 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: may-khach/go.mod
           cache: false
-      - run: go test -count=1 ./...
+      - run: bash ../chay-thu.sh go test -count=1 ./...
         working-directory: may-khach
         env:
           CHAT_THU_PATH: '1'
       - name: Chạy app trong cửa sổ lệnh thật của Mac
         if: runner.os == 'macOS'
         working-directory: may-khach
-        run: go build -o /tmp/chat-thu ./chat-thu && python3 thu-cua-so.py /tmp/chat-thu
+        run: go build -o /tmp/chat-thu ./chat-thu && bash ../chay-thu.sh python3 thu-cua-so.py /tmp/chat-thu
   phat-hanh:
-    if: startsWith(github.ref, 'refs/tags/v')
     needs: [may-chu, may-khach]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -56,7 +58,19 @@ jobs:
         with:
           go-version-file: may-khach/go.mod
           cache: false
-      - run: bash dung.sh "${GITHUB_REF_NAME#v}"
-      - run: gh release create "$GITHUB_REF_NAME" ban-cai/* --title "chat ${GITHUB_REF_NAME#v}" --notes-file ghi-chu-phat-hanh.md --verify-tag
+      # Phát hành khi phien-ban.txt là số mới. Không dựa vào sự kiện đẩy tag: đẩy tag cùng lúc với nhánh thì GitHub có thể không chạy.
+      - id: ban
+        run: |
+          v="$(tr -d '[:space:]' < phien-ban.txt)"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$v" > /dev/null; then
+            echo "::notice::Bản v$v đã có từ trước, không phát hành lại."
+          else
+            echo "moi=$v" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.ban.outputs.moi
+        run: |
+          bash dung.sh "$V"
+          gh release create "v$V" ban-cai/* --target "$GITHUB_SHA" --title "chat $V" --notes-file ghi-chu-phat-hanh.md
         env:
+          V: ${{ steps.ban.outputs.moi }}
           GH_TOKEN: ${{ github.token }}

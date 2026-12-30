@@ -147,7 +147,7 @@ func kichBan(t *testing.T, dc string, ghi func() []byte) {
 	a.noi("sau khi Hổ Lửa ra")
 	for s := b.doi(Tin); s.Chu != "sau khi Hổ Lửa ra"; s = b.doi(Tin) {
 	}
-	if d, err := a.DoTre(context.Background()); err != nil || d <= 0 {
+	if d, err := a.DoTre(context.Background()); err != nil || d < 0 { // đồng hồ Windows có thể cho ra đúng 0
 		t.Fatal(d, err)
 	}
 	g := ghi()
@@ -392,6 +392,9 @@ func TestRotMang(t *testing.T) {
 			t.Fatal("tin hiện trùng", k, n)
 		}
 	}
+	for con := 1; con > 0; time.Sleep(20 * time.Millisecond) { // chờ server báo đã nhận hết tin trước
+		a.goi(func() { con = len(a.cho) })
+	}
 	for range 50 {
 		if _, err := a.Gui("x"); err != nil {
 			t.Fatal(err)
@@ -538,7 +541,8 @@ func TestMayGiaLapCloudflare(t *testing.T) {
 	dc := l.Addr().String()
 	l.Close()
 	_, cong, _ := net.SplitHostPort(dc)
-	lenh := exec.Command("node", js, "dev", "--ip", "127.0.0.1", "--port", cong, "--inspector-port", "0")
+	lenh := exec.Command("node", js, "dev", "--ip", "127.0.0.1", "--port", cong, "--inspector-port", "0", "--persist-to", t.TempDir())
+	lenh.WaitDelay = 5 * time.Second
 	lenh.Dir = thuMuc
 	lenh.Env = append(os.Environ(), "WRANGLER_SEND_METRICS=false", "WRANGLER_HIDE_BANNER=true", "CI=1")
 	lenh.Stdout, lenh.Stderr = io.Discard, io.Discard

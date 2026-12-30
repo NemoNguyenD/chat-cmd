@@ -48,23 +48,30 @@ $la = @(git ls-files | Where-Object { $_ -match '(^|/)(\.dev\.vars|\.env|node_mo
 if ($la.Count) { git reset -q 2>$null; Dung "có file không nên công khai: $($la -join ', ')" }
 if ($DryRun) { git reset -q 2>$null; Write-Host 'DryRun: chưa ghi, chưa đẩy gì.'; exit 0 }
 if (-not $coRepo) { git reset -q 2>$null; Dung 'không mở được repo. Tạo repo trống tên chat-cmd ở https://github.com/new (chọn Public, không tích thêm gì) rồi chạy lại.' }
-if ($coTag) { git reset -q 2>$null; Dung "bản $tag đã được đẩy lên trước đó. Chạy lại với số mới, ví dụ: -PhienBan 1.0.1" }
+if ($coTag) { git reset -q 2>$null; Dung "số $tag đã dùng rồi. Chạy lại với số lớn hơn, ví dụ: -PhienBan 1.0.2" }
 
 if ($file.Count) { git commit -q -m "chat $PhienBan"; if ($LASTEXITCODE -ne 0) { Dung 'không ghi được commit, dán kết quả này cho AI.' } }
-git tag -f $tag 2>$null | Out-Null
-git push --atomic origin HEAD:main "refs/tags/$tag"
-if ($LASTEXITCODE -ne 0) { git tag -d $tag 2>$null | Out-Null; Dung 'đẩy lên không được (đăng nhập, mạng, hoặc GitHub có thay đổi khác). Commit vẫn còn ở máy này; dán kết quả cho AI.' }
+elseif (git ls-remote origin refs/heads/main 2>$null | Select-String -SimpleMatch (git rev-parse HEAD)) { Dung "không có gì mới để đẩy. Nếu lần trước GitHub báo lỗi do mạng, vào trang Actions bấm Re-run failed jobs." }
+# GitHub tự tạo tag khi mọi bài thử đạt; hỏng thì sửa rồi đẩy lại cùng số cũng được
+git push origin HEAD:main
+if ($LASTEXITCODE -ne 0) { Dung 'đẩy lên không được (đăng nhập, mạng, hoặc GitHub có thay đổi khác). Commit vẫn còn ở máy này; dán kết quả cho AI.' }
 
 $slug = ($url -replace '^.*github\.com[/:]', '') -replace '\.git$', ''
 $trang = "https://github.com/$slug"
 Write-Host "Đã đẩy. GitHub đang kiểm thử và dựng file, xem tiến trình: $trang/actions"
 if ($KhongCho) { exit 0 }
+$sha = git rev-parse HEAD
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 for ($i = 0; $i -lt 40; $i++) {
   Start-Sleep -Seconds 30
   try {
     $r = Invoke-RestMethod "https://api.github.com/repos/$slug/releases/tags/$tag" -TimeoutSec 20
-    if (@($r.assets).Count -ge 6) { Write-Host "XONG. Bản $PhienBan đã có ở $trang/releases/latest" -ForegroundColor Green; exit 0 }
+    if ($r -and @($r.assets).Count -ge 6) { Write-Host "XONG. Bản $PhienBan đã có ở $trang/releases/latest" -ForegroundColor Green; exit 0 }
   } catch { } # 404 = chưa xong
+  try {
+    $chay = @((Invoke-RestMethod "https://api.github.com/repos/$slug/actions/runs?head_sha=$sha" -TimeoutSec 20).workflow_runs)
+    $hong = @($chay | Where-Object { $_.status -eq 'completed' -and $_.conclusion -ne 'success' })[0]
+    if ($hong) { Dung "bài thử trên GitHub bị hỏng nên CHƯA phát hành. Mở $($hong.html_url) , chép mục Annotations gửi cho AI." }
+  } catch { } # GitHub giới hạn số lần hỏi, lần sau hỏi lại
 }
 Dung "sau 20 phút vẫn chưa thấy bản phát hành. Mở $trang/actions, bấm vào dòng màu đỏ và gửi nội dung lỗi cho AI."

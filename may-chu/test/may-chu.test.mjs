@@ -3,13 +3,17 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 
 const GT = 'chat-cmd.v1';
 const THU_MUC = fileURLToPath(new URL('..', import.meta.url));
-let may1, may2, goc, gocNhanh;
+let may1, goc, gocNhanh;
+const dangMo = [];
 const phongMoi = () => randomBytes(32).toString('hex');
 const cho = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -18,10 +22,13 @@ const congTrong = () => new Promise((ok) => { const s = createServer().listen(0,
 // Mở `wrangler dev` thật, đọc đúng wrangler.toml sẽ dùng khi đưa lên mạng
 async function moMay(...them) {
   const cong = await congTrong();
-  const p = spawn(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'dev', '--ip', '127.0.0.1', '--port', String(cong), '--inspector-port', '0', ...them],
+  // Mỗi máy một thư mục dữ liệu riêng: dùng chung thì lúc mở có thể khóa nhau (SQLITE_BUSY)
+  const luu = mkdtempSync(join(tmpdir(), 'chat-cmd-'));
+  const p = spawn(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'dev', '--ip', '127.0.0.1', '--port', String(cong), '--inspector-port', '0', '--persist-to', luu, ...them],
     { cwd: THU_MUC, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  dangMo.push([p, luu]);
   p.nhatKy = ''; for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { p.nhatKy += d; });
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 240 && p.exitCode === null; i++) {
     try { if ((await fetch(`http://127.0.0.1:${cong}/`)).ok) return [p, `ws://127.0.0.1:${cong}/`]; } catch { /* chưa mở xong */ }
     await cho(250);
   }
@@ -29,10 +36,15 @@ async function moMay(...them) {
 }
 
 before(async () => {
-  [[may1, goc], [may2, gocNhanh]] = await Promise.all([moMay('--var', 'THU_NGHIEM:1'), moMay('--var', 'HET_HAN_MS:1500')]);
+  [[may1, goc], [, gocNhanh]] = await Promise.all([moMay('--var', 'THU_NGHIEM:1'), moMay('--var', 'HET_HAN_MS:1500')]);
 });
 const tat = (p) => (process.platform === 'win32' ? spawn('taskkill', ['/pid', String(p.pid), '/t', '/f']) : p.kill());
-after(() => { for (const p of [may1, may2]) if (p) tat(p); });
+// Tắt cả những máy mở hỏng, nếu không Node sẽ chờ chúng mãi
+after(async () => {
+  for (const [p] of dangMo) tat(p);
+  await cho(1000);
+  for (const [, luu] of dangMo) try { rmSync(luu, { recursive: true, force: true }); } catch { /* đang bị giữ, để hệ điều hành dọn */ }
+});
 
 class Khach {
   constructor(phong, { headers = {}, may = goc, gt = GT } = {}) {
