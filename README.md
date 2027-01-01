@@ -31,7 +31,7 @@ Mỗi người có một mật danh ngẫu nhiên. Trong phòng gõ `/giup` đ�
 | Phòng cộng đồng | Thông tin |
 |---|---|
 | Lệnh | `chat phong-by6wa5` |
-| Mật khẩu | 'dnbt-90hy-g346-dv8w' |
+| Mật khẩu | `dnbt-90hy-g346-dv8w` |
 
 ## Bảo mật
 
