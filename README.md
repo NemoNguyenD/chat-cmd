@@ -28,6 +28,10 @@ Mở cửa sổ mới rồi dùng. Gỡ: `chat go-bo`.
 | `chat <mã phòng>` | Vào phòng, app hỏi mật khẩu |
 
 Mỗi người có một mật danh ngẫu nhiên. Trong phòng gõ `/giup` để xem các lệnh. Tối đa 10 người một phòng, chỉ gửi chữ, không lưu lịch sử.
+| Phòng cộng đồng | Thông tin |
+|---|---|
+| Lệnh | `chat phong-by6wa5` |
+| Mật khẩu | 'dnbt-90hy-g346-dv8w' |
 
 ## Bảo mật
 
